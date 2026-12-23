@@ -3,6 +3,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, it } from "node:test";
+import { loadTsPathAliases, resolveImportToFile } from "../src/resolver.js";
 import { scanProject } from "../src/scanner.js";
 
 const tempDirs: string[] = [];
@@ -44,6 +45,29 @@ describe("scanProject", () => {
       assert.deepEqual(result.findings.map((f) => f.file).sort(), [route, page]);
     });
   }
+
+  it("resolves exact aliases without matching unrelated prefixed packages", () => {
+    const root = createFixture({
+      "tsconfig.json": JSON.stringify({
+        compilerOptions: {
+          paths: { utils: ["./src/utils.ts"], "lib/*": ["./src/*"] },
+        },
+      }),
+      "src/utils.ts": "export const util = 1;",
+      "src/date.ts": "export const date = 1;",
+      "app/page.tsx": "export default function Page() {}",
+    });
+    const aliases = loadTsPathAliases(root);
+    const utils = path.join(root, "src/utils.ts");
+    const date = path.join(root, "src/date.ts");
+    const from = path.join(root, "app/page.tsx");
+    const files = new Set([utils, date, from]);
+
+    assert.equal(resolveImportToFile("utils", from, aliases, files), utils);
+    assert.equal(resolveImportToFile("utils-extra", from, aliases, files), null);
+    assert.equal(resolveImportToFile("utils/date", from, aliases, files), null);
+    assert.equal(resolveImportToFile("lib/date", from, aliases, files), date);
+  });
 
   it("detects transitive server-only import via tsconfig alias and respects 'use server' RPC boundary", () => {
     const root = createFixture({

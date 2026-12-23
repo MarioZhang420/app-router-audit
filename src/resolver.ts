@@ -3,7 +3,7 @@ import path from "node:path";
 
 export interface TsPathAliases {
   baseUrl: string; // absolute path
-  paths: Array<{ prefix: string; suffix: string; targets: string[] }>;
+  paths: Array<{ prefix: string; suffix: string; hasWildcard: boolean; targets: string[] }>;
 }
 
 const RESOLVE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
@@ -72,11 +72,12 @@ export function loadTsPathAliases(rootDir: string): TsPathAliases {
         for (const [pattern, targets] of Object.entries(co.paths)) {
           const starIdx = pattern.indexOf("*");
           if (starIdx === -1) {
-            paths.push({ prefix: pattern, suffix: "", targets });
+            paths.push({ prefix: pattern, suffix: "", hasWildcard: false, targets });
           } else {
             paths.push({
               prefix: pattern.slice(0, starIdx),
               suffix: pattern.slice(starIdx + 1),
+              hasWildcard: true,
               targets,
             });
           }
@@ -136,7 +137,8 @@ export function resolveImportToFile(
 
   // tsconfig paths alias match
   for (const entry of aliases.paths) {
-    if (entry.suffix === "" && !entry.prefix.includes("*") && specifier === entry.prefix) {
+    if (!entry.hasWildcard) {
+      if (specifier !== entry.prefix) continue;
       for (const target of entry.targets) {
         const resolved = tryResolveAsFile(path.resolve(aliases.baseUrl, target), fileSet);
         if (resolved) return resolved;
